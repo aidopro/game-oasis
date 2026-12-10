@@ -4,7 +4,7 @@ import { topScores } from '../shared/leaderboard';
 
 mountChrome('home');
 
-const featured = GAMES.find((g) => g.isNew) ?? GAMES[0];
+const featured = GAMES[0]; // flagship: SUNLINE RUSH
 const genres = ['전체', ...new Set(GAMES.map((g) => g.genre))];
 
 const main = document.querySelector('main')!;
