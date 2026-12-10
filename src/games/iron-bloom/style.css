@@ -1,0 +1,276 @@
+.ib-hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+  font-family: var(--oz-font);
+  color: #fff6e8;
+  transition: opacity 0.3s;
+}
+.ib-hud.ib-off {
+  opacity: 0;
+}
+.ib-top {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(14px, env(safe-area-inset-left));
+  right: calc(max(14px, env(safe-area-inset-right)) + 108px);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 14px;
+  align-items: start;
+}
+.ib-side {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.ib-name {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.ib-name b {
+  font: 900 16px var(--oz-font);
+  letter-spacing: 0.08em;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+.ib-name small {
+  font: 700 11px var(--oz-font);
+  color: #e8b878;
+  letter-spacing: 0.1em;
+}
+.ib-r .ib-name {
+  flex-direction: row-reverse;
+}
+.ib-bar {
+  position: relative;
+  height: 16px;
+  border-radius: 3px;
+  background: rgba(10, 6, 14, 0.7);
+  border: 1px solid rgba(255, 210, 140, 0.45);
+  overflow: hidden;
+  transform: skewX(-14deg);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+}
+.ib-r .ib-bar {
+  transform: skewX(14deg);
+}
+.ib-bar i {
+  position: absolute;
+  inset: 0;
+  transform-origin: left;
+}
+.ib-r .ib-bar i {
+  transform-origin: right;
+}
+.ib-trail {
+  background: #fff0d0;
+  opacity: 0.85;
+}
+.ib-fill {
+  background: linear-gradient(180deg, #ffe07a, #ffb02a 55%, #e07a10);
+}
+.ib-r .ib-fill {
+  background: linear-gradient(180deg, #ff9a8a, #ff4d4d 55%, #c0202a);
+}
+.ib-fill.low {
+  animation: ib-blink 0.4s steps(2) infinite;
+}
+@keyframes ib-blink {
+  50% { filter: brightness(1.8); }
+}
+.ib-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.ib-r .ib-row {
+  flex-direction: row-reverse;
+}
+.ib-pips {
+  display: flex;
+  gap: 5px;
+}
+.ib-pips i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 220, 150, 0.7);
+  background: rgba(0, 0, 0, 0.4);
+}
+.ib-pips i.on {
+  background: #ffd23f;
+  box-shadow: 0 0 10px #ffd23f;
+}
+.ib-meter {
+  position: relative;
+  flex: 0 1 150px;
+  height: 7px;
+  border-radius: 4px;
+  background: rgba(10, 6, 14, 0.6);
+  border: 1px solid rgba(61, 255, 208, 0.35);
+  overflow: hidden;
+}
+.ib-meter i {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  background: linear-gradient(90deg, #1fb8a0, #3dffd0);
+}
+.ib-r .ib-meter i {
+  transform-origin: right;
+  background: linear-gradient(270deg, #a0408a, #ff6ad8);
+}
+.ib-meter span {
+  position: absolute;
+  inset: 0;
+  font: 800 6px/7px var(--oz-font);
+  letter-spacing: 0.4em;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.55);
+}
+.ib-meter.full {
+  border-color: #fff;
+  box-shadow: 0 0 12px #3dffd0;
+  animation: ib-blink 0.5s steps(2) infinite;
+}
+.ib-mid {
+  text-align: center;
+  min-width: 70px;
+}
+.ib-timer {
+  font: 900 38px/1 var(--oz-font);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 16px rgba(255, 170, 80, 0.6), 0 2px 0 rgba(0, 0, 0, 0.6);
+}
+.ib-timer.low {
+  color: #ff6a4a;
+}
+.ib-info {
+  font: 700 11px var(--oz-font);
+  letter-spacing: 0.15em;
+  color: #e8c898;
+  white-space: nowrap;
+  margin-top: 3px;
+}
+.ib-info b {
+  color: #fff;
+}
+.ib-combo {
+  position: absolute;
+  left: max(20px, env(safe-area-inset-left));
+  top: 30%;
+  font: 900 20px var(--oz-font);
+  letter-spacing: 0.1em;
+  color: #ffe07a;
+  text-shadow: 0 0 14px rgba(255, 160, 40, 0.8);
+  opacity: 0;
+  transform: translateX(-20px);
+  transition: opacity 0.15s, transform 0.15s;
+}
+.ib-combo b {
+  font-size: 46px;
+}
+.ib-combo.show {
+  opacity: 1;
+  transform: none;
+}
+.ib-banner {
+  position: absolute;
+  top: 38%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(1.3);
+  opacity: 0;
+  text-align: center;
+  font: 900 clamp(44px, 10vw, 96px)/1 var(--oz-font);
+  font-style: italic;
+  letter-spacing: 0.04em;
+  color: #fff;
+  background: linear-gradient(180deg, #fff6d8, #ffb84a 60%, #ff6a2a);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 4px 0 rgba(60, 20, 10, 0.8)) drop-shadow(0 0 26px rgba(255, 140, 40, 0.55));
+  white-space: nowrap;
+  transition: opacity 0.2s, transform 0.25s;
+}
+.ib-banner small,
+.ib-banner em {
+  display: block;
+  font: 800 15px var(--oz-font);
+  font-style: normal;
+  letter-spacing: 0.4em;
+  -webkit-text-fill-color: #ffe0b0;
+  margin: 6px 0;
+}
+.ib-banner.show {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+.ib-mute {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  right: calc(max(12px, env(safe-area-inset-right)) + 52px);
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+  font-size: 18px;
+  cursor: pointer;
+  z-index: 36;
+}
+/* touch */
+.ib-zone {
+  position: absolute;
+  left: 0;
+  top: 120px;
+  bottom: 0;
+  width: 45%;
+  touch-action: none;
+}
+.ib-pad {
+  position: absolute;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  width: 230px;
+  height: 236px;
+}
+.ib-b {
+  position: absolute;
+  width: 74px !important;
+  height: 74px !important;
+  font-size: 12px !important;
+}
+.ib-p { right: 84px; bottom: 84px; border-color: #ffd23f !important; }
+.ib-k { right: 0; bottom: 120px; border-color: #ff8a3d !important; }
+.ib-g { right: 160px; bottom: 6px; border-color: #3dffd0 !important; }
+.ib-d { right: 80px; bottom: 0; border-color: #9fd8ff !important; }
+.ib-s { right: 4px; bottom: 30px; border-color: #ff4fd0 !important; color: #ff9ae8 !important; }
+@media (max-width: 700px) {
+  .ib-top {
+    right: max(14px, env(safe-area-inset-right));
+    top: calc(max(12px, env(safe-area-inset-top)) + 52px);
+    gap: 8px;
+  }
+  .ib-name b {
+    font-size: 12px;
+  }
+  .ib-name small {
+    display: none;
+  }
+  .ib-timer {
+    font-size: 28px;
+  }
+  .ib-meter {
+    flex-basis: 70px;
+  }
+  .ib-zone {
+    top: 170px;
+  }
+}

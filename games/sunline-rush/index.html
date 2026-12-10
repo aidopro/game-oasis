@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#0b0716" />
+    <meta name="description" content="SUNLINE RUSH — 노을 해안 서킷을 드리프트로 질주하는 3D 아케이드 레이싱. 브라우저에서 바로 플레이." />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><circle cx='32' cy='36' r='22' fill='%23ff8a3d'/><rect x='6' y='40' width='52' height='4' fill='%230b0716'/><rect x='6' y='48' width='52' height='6' fill='%230b0716'/></svg>" />
+    <title>SUNLINE RUSH · Game Oasis</title>
+    </head>
+  <body>
+    <main id="app">
+      <canvas id="game-canvas" aria-label="SUNLINE RUSH 레이싱 화면"></canvas>
+
+      <section id="hud" class="hidden" aria-live="polite">
+        <div id="hud-left">
+          <div class="pos"><span class="label">POS</span><strong id="pos-value">4</strong><span id="pos-of">/4</span></div>
+          <div class="lap-row"><span class="label">LAP</span><strong id="lap-value">1/3</strong></div>
+          <div class="time-row"><span class="label">TIME</span><strong id="time-value">0:00.00</strong></div>
+          <div class="time-row dim"><span class="label">BEST</span><span id="best-value">--:--.--</span></div>
+        </div>
+        <canvas id="minimap" width="220" height="220" aria-hidden="true"></canvas>
+        <div id="speedo" aria-hidden="true">
+          <svg viewBox="0 0 200 200">
+            <defs>
+              <linearGradient id="spdGrad" x1="0" x2="1">
+                <stop offset="0" stop-color="#25e0ff" />
+                <stop offset="1" stop-color="#ff3fa4" />
+              </linearGradient>
+            </defs>
+            <path class="rpm-track" d="M 26 172 A 98 98 0 1 1 174 172" />
+            <path id="rpm-arc" class="rpm" d="M 26 172 A 98 98 0 1 1 174 172" pathLength="100" />
+            <path class="track" d="M 40 160 A 80 80 0 1 1 160 160" />
+            <path id="spd-arc" class="arc" d="M 40 160 A 80 80 0 1 1 160 160" pathLength="100" />
+            <path class="nitro-track" d="M 58 146 A 60 60 0 1 1 142 146" />
+            <path id="nitro-arc" class="nitro" d="M 58 146 A 60 60 0 1 1 142 146" pathLength="100" />
+          </svg>
+          <div class="readout"><strong id="speed-value">0</strong><span>KM/H</span><em id="gear-value">N</em></div>
+          <div class="nitro-label">NITRO</div>
+        </div>
+        <div id="drift-badge"></div>
+        <div id="drift-angle"></div>
+        <div id="toast"></div>
+        <div id="wrong-way">WRONG WAY</div>
+      </section>
+
+      <div id="countdown"></div>
+
+      <section id="title" class="overlay">
+        <a class="oasis-home" href="../../index.html">← Game Oasis</a>
+        <div class="title-main">
+          <div class="logo">
+            <span class="sun"></span>
+            <h1>SUNLINE<br /><span>RUSH</span></h1>
+          </div>
+          <p class="beta">WORLD RACER · BETA</p>
+          <div id="mode-tabs" class="tabs" role="tablist">
+            <button type="button" data-mode="gp">월드 그랑프리<small>4개국 연전 · 포인트 우승</small></button>
+            <button type="button" data-mode="ta">랭킹 배틀<small>혼자 달려 기록 경쟁</small></button>
+            <button type="button" data-mode="quick">퀵 레이스<small>트랙 골라 1판</small></button>
+          </div>
+          <div id="track-grid" class="tracks"></div>
+          <div class="start-row">
+            <label class="nick">닉네임 <input id="nick-input" maxlength="12" placeholder="RACER" autocomplete="off" /></label>
+            <button id="start-button" type="button">레이스 시작 <kbd>Enter</kbd></button>
+          </div>
+          <div class="controls">
+            <div><kbd>W</kbd><kbd>↑</kbd> 가속</div>
+            <div><kbd>A</kbd><kbd>D</kbd> 조향</div>
+            <div><kbd>S</kbd> 브레이크</div>
+            <div><kbd>Space</kbd> 드리프트</div>
+            <div><kbd>Shift</kbd> 니트로</div>
+            <div><kbd>Esc</kbd> 메뉴 · <kbd>M</kbd> 음악</div>
+          </div>
+        </div>
+        <aside class="board">
+          <h3 id="board-title">TOP RECORDS</h3>
+          <p class="board-sub">랭킹 TOP 10 · <a href="../../leaderboard.html#sunline-rush">전체 보기</a></p>
+          <ol id="board-online" class="board-list"></ol>
+          <p class="board-sub">내 기록 TOP 5</p>
+          <ol id="board-mine" class="board-list"></ol>
+        </aside>
+        <p id="record-line" class="record"></p>
+      </section>
+
+      <section id="results" class="overlay hidden">
+        <p class="kicker">RACE COMPLETE</p>
+        <h2 id="result-place">1ST</h2>
+        <div class="result-stats">
+          <div><span>TOTAL</span><strong id="result-total">0:00.00</strong></div>
+          <div><span>BEST LAP</span><strong id="result-lap">0:00.00</strong></div>
+        </div>
+        <ol id="standings"></ol>
+        <p id="result-record" class="record"></p>
+        <p id="result-extra" class="record"></p>
+        <div class="menu-row">
+          <button id="retry-button" type="button">다시 달리기 <kbd>R</kbd></button>
+          <button id="results-menu-button" class="ghost" type="button">메인 화면 <kbd>Q</kbd></button>
+        </div>
+      </section>
+
+      <section id="pause" class="overlay hidden">
+        <h2>PAUSED</h2>
+        <div class="menu-col">
+          <button id="resume-button" type="button">계속 달리기 <kbd>Esc</kbd></button>
+          <button id="restart-button" class="ghost" type="button">처음부터 다시 <kbd>R</kbd></button>
+          <button id="menu-button" class="ghost" type="button">레이스 메뉴로 <kbd>Q</kbd></button>
+          <a class="ghost oasis-btn" href="../../index.html">Game Oasis 홈으로</a>
+        </div>
+      </section>
+
+      <button id="pause-button" type="button" aria-label="일시정지">II</button>
+      <button id="music-button" type="button" aria-label="음악 켜기/끄기">♪</button>
+
+      <div id="touch-controls">
+        <p class="drag-hint">화면을 좌우로 드래그해 조향</p>
+        <div class="cluster left">
+          <button data-touch="left" type="button" aria-label="왼쪽">◀</button>
+          <button data-touch="right" type="button" aria-label="오른쪽">▶</button>
+        </div>
+        <div class="cluster right">
+          <button data-touch="brake" class="small" type="button">BRAKE</button>
+          <button data-touch="drift" type="button">DRIFT</button>
+          <button data-touch="boost" class="boost" type="button">NITRO</button>
+        </div>
+      </div>
+    </main>
+    <script type="module" src="/src/games/sunline-rush/main.ts"></script>
+  </body>
+</html>
+
