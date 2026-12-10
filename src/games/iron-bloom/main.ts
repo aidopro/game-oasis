@@ -3,24 +3,40 @@ import { Shell } from '../../shared/shell';
 import { Fight } from './fight';
 import { Synth } from './audio';
 import { Hud } from './hud';
+import { CharSelect, rosterLineup } from './select';
+import { ROSTER } from './roster';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const sfx = new Synth();
 const hud = new Hud();
 const fight = new Fight(canvas, sfx, hud);
 
+const select = new CharSelect({
+  canAct: () => shell.playing,
+  onHighlight: (i) => fight.previewChar(i),
+  onConfirm: (i) => fight.choose(i),
+});
+const openSelect = () => {
+  fight.openSelect(ROSTER.indexOf(fight.pick));
+  select.show(ROSTER.indexOf(fight.pick));
+};
+let wantSelect = false;
+
 const shell = new Shell({
   gameId: 'iron-bloom',
   onStart: () => {
     sfx.unlock();
-    fight.reset();
+    openSelect();
   },
   onPause: () => sfx.suspend(),
   onResume: () => sfx.resume(),
   onRestart: () => {
     sfx.unlock();
     sfx.resume();
-    fight.reset();
+    select.hide();
+    if (wantSelect) openSelect();
+    else fight.reset();
+    wantSelect = false;
   },
 });
 
@@ -39,8 +55,30 @@ const moveList =
   '<li class="ib-sp">펀치·킥 적중 직후 기술 입력 → 캔슬 콤보</li>';
 document.querySelectorAll<HTMLElement>('.oz-shell .oz-controls').forEach((ul) => (ul.innerHTML = moveList));
 
+/** "캐릭터 변경" goes through the shell's restart path so pause/result overlays and shell state stay consistent */
+const changeBtn = () => {
+  const b = document.createElement('button');
+  b.className = 'oz-btn ib-change';
+  b.innerHTML = '캐릭터 변경 <kbd>C</kbd>';
+  b.addEventListener('click', () => {
+    wantSelect = true;
+    shell.restart();
+  });
+  return b;
+};
+const [, pauseEl, resultEl] = document.querySelectorAll<HTMLElement>('.oz-shell > .oz-overlay');
+pauseEl.querySelector('[data-k=restart]')!.after(changeBtn());
+addEventListener('keydown', (e) => {
+  if (e.code !== 'KeyC' || e.repeat || document.activeElement?.tagName === 'INPUT') return;
+  if (shell.state === 'paused' || shell.state === 'result') {
+    wantSelect = true;
+    shell.restart();
+  }
+});
+
 fight.onGameOver = (r) => {
-  void shell.showResult({ score: r.score, lines: [`격파 ${r.defeated}명`, `도달 STAGE ${r.stage} · ${r.reached}`] });
+  void shell.showResult({ score: r.score, lines: [`${fight.pick.frame.name} · 격파 ${r.defeated}명`, `도달 STAGE ${r.stage} · ${r.reached}`] });
+  resultEl.querySelector('[data-k=retry]')?.after(changeBtn());
 };
 
 const unlock = () => sfx.unlock();
@@ -64,4 +102,17 @@ function loop(now: number) {
 }
 requestAnimationFrame(loop);
 
-if (import.meta.env.DEV) (window as unknown as { __IB__: unknown }).__IB__ = { fight, shell };
+// dev hook: __IB__.pick(i) jumps straight into a fight as roster[i]; __IB__.lineup() returns the roster design sheet PNG
+if (import.meta.env.DEV)
+  (window as unknown as { __IB__: unknown }).__IB__ = {
+    fight,
+    shell,
+    select,
+    roster: ROSTER,
+    pick: (i: number) => {
+      if (shell.state === 'intro') shell.start();
+      select.hide();
+      fight.choose(i);
+    },
+    lineup: rosterLineup,
+  };

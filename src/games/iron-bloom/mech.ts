@@ -1,12 +1,25 @@
 import * as THREE from 'three';
+import type { MoveDef, MoveId } from './fighter';
 
-/** A fighter "frame": chibi proportions, pastel palette, head accessory and stats. */
+/** per-character move tweaks */
+export type Kit = {
+  moves?: Partial<Record<MoveId, Partial<MoveDef>>>;
+  reach?: number; // multiplier on normals (jab/cross/upper/kick)
+  shotSpeed?: number;
+  meterGain?: number;
+};
+
+/** A fighter "frame": chibi proportions, pastel palette, head shape, eye style, accessories and stats. */
 export type Frame = {
   name: string;
   tag: string;
   W: number; // body roundness / width
   A: number; // arm length
   L: number; // leg length
+  H?: number; // head size
+  head?: 'round' | 'wide' | 'egg' | 'bean';
+  eyes?: 'oval' | 'cat' | 'star' | 'dot' | 'visor' | 'moon';
+  extra?: 'tail' | 'pom' | 'halo' | 'scarf';
   ears: 'sprout' | 'cat' | 'bunny' | 'horn' | 'bear' | 'fin';
   base: number; // body shell
   trim: number; // belly panel, hands, feet
@@ -15,18 +28,9 @@ export type Frame = {
   hp: number;
   speed: number;
   power: number;
+  armor?: number; // damage-taken multiplier
+  kit?: Kit;
 };
-
-export const PLAYER_FRAME: Frame = { name: 'IRON BLOOM', tag: '플레이어', W: 1, A: 1, L: 1, ears: 'sprout', base: 0xf3efe4, trim: 0x7fd8c0, glow: 0x3dffd0, cheek: '#ff9db8', hp: 120, speed: 1, power: 1 };
-
-export const OPPONENTS: Frame[] = [
-  { name: 'THORN-01', tag: '센티넬', W: 1, A: 1, L: 1, ears: 'cat', base: 0xff9a86, trim: 0x5a3046, glow: 0xffb23a, cheek: '#ff6a6a', hp: 100, speed: 0.95, power: 0.9 },
-  { name: 'PETAL VX', tag: '라이트 스트라이커', W: 0.9, A: 1, L: 1.08, ears: 'bunny', base: 0xffc4e1, trim: 0xffffff, glow: 0xff4fd0, cheek: '#ff7ab8', hp: 90, speed: 1.25, power: 0.9 },
-  { name: 'BULB HAMMER', tag: '헤비 브루트', W: 1.22, A: 1.05, L: 0.9, ears: 'bear', base: 0xffdc72, trim: 0x8a5a2c, glow: 0xff8a1f, cheek: '#ff9a5a', hp: 150, speed: 0.78, power: 1.35 },
-  { name: 'IVY RAZOR', tag: '스트라이더', W: 0.95, A: 1.05, L: 1.12, ears: 'fin', base: 0xa6e3a0, trim: 0x2f6a46, glow: 0x5dff8a, cheek: '#ff9c8a', hp: 115, speed: 1.12, power: 1.05 },
-  { name: 'CHROME LOTUS', tag: '가디언', W: 1.08, A: 1, L: 1, ears: 'bear', base: 0xb5dcff, trim: 0xffffff, glow: 0x2f9bff, cheek: '#ff9ec4', hp: 130, speed: 0.98, power: 1.1 },
-  { name: 'NIGHTSHADE', tag: '레이스', W: 1, A: 1.1, L: 1.08, ears: 'horn', base: 0xbca6ff, trim: 0x3a2466, glow: 0xd070ff, cheek: '#ff8ad8', hp: 140, speed: 1.15, power: 1.25 },
-];
 
 /**
  * Joint angles in radians. Fighter faces local +X. Shoulder/hip +: swing forward. Elbow +: bend up. Knee -: bend back.
@@ -133,7 +137,7 @@ export class Mech {
     const ua = 0.13 * A;
     const fa = 0.1 * A;
     const bodyR = 0.3 * W;
-    const headR = 0.4;
+    const headR = 0.4 * (f.H ?? 1);
 
     this.root.add(this.hips);
     this.hips.position.y = this.hipH;
@@ -158,7 +162,8 @@ export class Mech {
     this.head.position.y = 0.24;
     const skull = new THREE.Group();
     skull.position.y = headR * 0.86;
-    skull.scale.set(1.04, 0.94, 1.08);
+    const hs = { round: [1.04, 0.94, 1.08], wide: [0.98, 0.84, 1.26], egg: [0.98, 1.1, 0.98], bean: [1.14, 0.9, 1.0] }[f.head ?? 'round'];
+    skull.scale.set(hs[0], hs[1], hs[2]);
     this.head.add(skull);
     M(ball(headR), this.base, skull);
     // screen face: a sphere patch mapped with a live canvas
@@ -193,6 +198,7 @@ export class Mech {
       ring.rotation.y = 0;
     }
     this.buildEars(f, skull, headR, glow, M);
+    this.buildExtra(f, skull, headR, bodyR, glow, M);
 
     // dizzy stars
     const starGeo = new THREE.OctahedronGeometry(0.06, 0);
@@ -296,6 +302,55 @@ export class Mech {
       const g = pivot(-0.02, R * 0.88, 0, 0);
       for (let i = 0; i < 3; i++) M(ball(0.09 - i * 0.015), this.trim, g, 0.08 - i * 0.12, 0.04 - i * 0.02).scale.set(1.2, 0.9, 0.35);
       M(ball(0.03), glow(3), g, 0.1, 0.1);
+    }
+  }
+
+  /** per-character silhouette extra: tail, pom-pom, floating halo or a scarf */
+  private buildExtra(
+    f: Frame,
+    skull: THREE.Object3D,
+    R: number,
+    bodyR: number,
+    glow: (k?: number) => THREE.MeshBasicMaterial,
+    M: (g: THREE.BufferGeometry, m: THREE.Material, p: THREE.Object3D, x?: number, y?: number, z?: number) => THREE.Mesh,
+  ) {
+    if (f.extra === 'tail') {
+      // curly segmented tail that wags on the ear spring
+      const g = new THREE.Group();
+      g.position.set(-0.17 * f.W, 0.06, 0);
+      this.hips.add(g);
+      this.ears.push(g);
+      // segments sweep back then curl up
+      let x = 0;
+      let y = 0;
+      for (let i = 0; i < 8; i++) {
+        const a = 0.15 + i * 0.24;
+        x -= Math.cos(a) * 0.08;
+        y += Math.sin(a) * 0.08;
+        M(ball(0.062 - i * 0.004), i === 7 ? this.trim : this.base, g, x, y, 0);
+      }
+      M(ball(0.03), glow(2.6), g, x + 0.02, y + 0.06);
+    } else if (f.extra === 'pom') {
+      M(ball(0.1), this.trim, this.hips, -0.22 * f.W, 0.08).scale.set(1, 0.95, 1);
+    } else if (f.extra === 'halo') {
+      const g = new THREE.Group();
+      g.position.set(-0.04, R * 1.45, 0);
+      skull.add(g);
+      this.ears.push(g);
+      const ring = M(new THREE.TorusGeometry(0.2, 0.026, 10, 40), glow(2.8), g);
+      ring.rotation.x = Math.PI / 2;
+      ring.castShadow = false;
+    } else if (f.extra === 'scarf') {
+      const ring = M(new THREE.TorusGeometry(bodyR * 0.62, 0.06, 12, 32), this.trim, this.chest, 0, 0.0);
+      ring.rotation.x = Math.PI / 2;
+      ring.scale.set(1, 1, 0.8);
+      const g = new THREE.Group();
+      g.position.set(-bodyR * 0.55, -0.02, 0.1);
+      g.rotation.z = 0.9;
+      this.chest.add(g);
+      this.ears.push(g);
+      M(caps(0.05, 0.22), this.trim, g, 0, -0.14).scale.set(1, 1, 0.45);
+      M(ball(0.03), glow(2.6), g, 0, -0.29);
     }
   }
 
@@ -408,7 +463,7 @@ export class Mech {
           }
         } else {
           const lid = this.face === 'fierce' ? 11 : this.face === 'guard' ? 7 : 0;
-          for (const x of ex) eyeOval(x, 22, 30, lid);
+          this.drawEyes(g, ex, ey, lid, col, eyeOval);
         }
         cheeks();
         mouth(this.face === 'fierce' ? 'o' : this.face === 'guard' ? 'flat' : 'smile');
@@ -454,6 +509,107 @@ export class Mech {
         break;
     }
     this.faceTex.needsUpdate = true;
+  }
+
+  /** character eye style (open eyes only; hit / KO / win faces are shared) */
+  private drawEyes(g: CanvasRenderingContext2D, ex: number[], ey: number, lid: number, col: string, oval: (x: number, rx: number, ry: number, lid?: number) => void) {
+    const shine = (x: number, y: number, r: number) => {
+      g.fillStyle = '#ffffff';
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = col;
+    };
+    const lidCut = (x: number, top: number) => {
+      if (!lid) return;
+      g.fillStyle = '#121626';
+      const inner = x < 128 ? 1 : -1;
+      g.beginPath();
+      g.moveTo(x - 32, top - 8);
+      g.lineTo(x + 32, top - 8);
+      g.lineTo(x + 32, top + (inner > 0 ? lid * 1.6 : lid * 0.2));
+      g.lineTo(x - 32, top + (inner > 0 ? lid * 0.2 : lid * 1.6));
+      g.fill();
+      g.fillStyle = col;
+    };
+    switch (this.f.eyes ?? 'oval') {
+      case 'oval':
+        for (const x of ex) oval(x, 22, 30, lid);
+        return;
+      case 'cat':
+        for (const x of ex) {
+          const s = x < 128 ? -1 : 1;
+          g.beginPath();
+          g.moveTo(x - 28, ey + 6 * s);
+          g.quadraticCurveTo(x, ey - 36, x + 28, ey - 6 * s);
+          g.quadraticCurveTo(x, ey + 34, x - 28, ey + 6 * s);
+          g.fill();
+          g.fillStyle = '#121626';
+          g.beginPath();
+          g.ellipse(x + 2, ey, 5, 17, 0, 0, Math.PI * 2);
+          g.fill();
+          g.fillStyle = col;
+          shine(x - 11, ey - 9, 5);
+          lidCut(x, ey - 22);
+        }
+        return;
+      case 'star':
+        for (const x of ex) {
+          g.beginPath();
+          for (let i = 0; i < 10; i++) {
+            const a = -Math.PI / 2 + (i * Math.PI) / 5;
+            const r = i % 2 ? 13 : 31;
+            g.lineTo(x + Math.cos(a) * r, ey + 2 + Math.sin(a) * r);
+          }
+          g.closePath();
+          g.fill();
+          shine(x - 6, ey - 4, 5);
+          lidCut(x, ey - 26);
+        }
+        return;
+      case 'dot':
+        for (const x of ex) {
+          g.beginPath();
+          g.arc(x, ey + 4, 16, 0, Math.PI * 2);
+          g.fill();
+          shine(x - 5, ey - 3, 6);
+          lidCut(x, ey - 12);
+        }
+        return;
+      case 'visor': {
+        g.beginPath();
+        g.roundRect(ex[0] - 34, ey - 15, ex[1] - ex[0] + 68, 30, 15);
+        g.fill();
+        g.fillStyle = '#ffffff';
+        g.globalAlpha = 0.8;
+        g.fillRect(ex[0] - 18, ey - 8, ex[1] - ex[0] + 20, 5);
+        g.globalAlpha = 1;
+        g.fillStyle = '#121626';
+        for (const x of ex) g.fillRect(x - 3, ey - 15, 6, 30);
+        g.fillStyle = col;
+        if (lid) for (const x of ex) lidCut(x, ey - 15);
+        return;
+      }
+      case 'moon':
+        // content half-moon eyes, lower lashes up
+        for (const x of ex) {
+          g.beginPath();
+          g.ellipse(x, ey - 4, 24, 26, 0, 0, Math.PI);
+          g.closePath();
+          g.fill();
+          g.lineWidth = 5;
+          g.strokeStyle = col;
+          g.beginPath();
+          g.moveTo(x - 26, ey - 8);
+          g.lineTo(x - 34, ey - 16);
+          g.moveTo(x + 26, ey - 8);
+          g.lineTo(x + 34, ey - 16);
+          g.stroke();
+          shine(x - 8, ey + 6, 5);
+          lidCut(x, ey - 4);
+        }
+        return;
+    }
   }
 
   /** per-frame secondary motion: blink timer, ear/antenna springs, head wobble, dizzy stars */

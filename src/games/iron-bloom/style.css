@@ -299,3 +299,251 @@
     font-size: 17px;
   }
 }
+/* ---------- character select ---------- */
+.ib-sel {
+  --g: #3dffd0;
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  font-family: var(--oz-font);
+  color: #fff6e8;
+  transition: opacity 0.25s;
+}
+.ib-sel.ib-off {
+  opacity: 0;
+  visibility: hidden;
+}
+.ib-sel > * {
+  pointer-events: auto;
+}
+.ib-sel::before {
+  /* darken the right side so the panel reads over the stage */
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(20, 10, 30, 0) 35%, rgba(20, 10, 30, 0.55) 70%);
+  pointer-events: none;
+}
+.ib-sel-head {
+  position: absolute;
+  top: max(18px, env(safe-area-inset-top));
+  left: max(24px, env(safe-area-inset-left));
+}
+.ib-sel-head p {
+  margin: 0;
+  font: 800 12px var(--oz-font);
+  letter-spacing: 0.35em;
+  color: var(--g);
+  text-shadow: 0 0 12px var(--g);
+}
+.ib-sel-head h2 {
+  margin: 2px 0 0;
+  font: 900 34px/1.1 var(--oz-font);
+  text-shadow: 0 3px 0 rgba(60, 20, 40, 0.6);
+}
+.ib-sel-panel {
+  position: absolute;
+  right: max(28px, env(safe-area-inset-right));
+  top: 50%;
+  transform: translateY(-46%);
+  width: min(440px, 46vw);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ib-sel-info {
+  background: rgba(16, 10, 26, 0.72);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-left: 4px solid var(--g);
+  border-radius: 16px;
+  padding: 14px 18px 12px;
+}
+.ib-sel-name {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.ib-sel-name b {
+  font: 900 32px/1 var(--oz-font);
+}
+.ib-sel-name small {
+  font: 800 12px var(--oz-font);
+  letter-spacing: 0.12em;
+  color: var(--g);
+}
+.ib-sel-line {
+  margin: 6px 0 10px;
+  font: 600 14px/1.4 var(--oz-font);
+  color: #f2e2d0;
+}
+.ib-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 18px;
+}
+.ib-stat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 700 12px var(--oz-font);
+  color: #d8c8b8;
+}
+.ib-stat span {
+  width: 38px;
+}
+.ib-stat i {
+  display: flex;
+  gap: 3px;
+  flex: 1;
+}
+.ib-stat u {
+  flex: 1;
+  height: 9px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.13);
+}
+.ib-stat u.on {
+  background: var(--g);
+  box-shadow: 0 0 8px var(--g);
+}
+.ib-sel-sig {
+  margin: 10px 0 0;
+  font: 800 13px var(--oz-font);
+  color: #ffe07a;
+}
+.ib-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.ib-card {
+  appearance: none;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 4px 8px;
+  border-radius: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 55%, transparent), rgba(20, 12, 30, 0.8) 72%);
+  color: #fff6e8;
+  cursor: pointer;
+  font-family: var(--oz-font);
+  transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+  touch-action: manipulation;
+}
+.ib-card img {
+  width: 100%;
+  max-width: 96px;
+  aspect-ratio: 1;
+  pointer-events: none;
+}
+.ib-card b {
+  font: 900 17px/1.1 var(--oz-font);
+}
+.ib-card small {
+  font: 700 10px var(--oz-font);
+  color: #e8d0b8;
+  margin-top: 2px;
+  white-space: nowrap;
+}
+.ib-card:hover {
+  border-color: rgba(255, 255, 255, 0.4);
+}
+.ib-card.on {
+  border-color: var(--g);
+  transform: translateY(-3px) scale(1.04);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.15), 0 8px 26px color-mix(in srgb, var(--g) 55%, transparent);
+}
+.ib-card.on::after {
+  content: '1P';
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  font: 900 11px var(--oz-font);
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--g);
+  color: #10141c;
+}
+.ib-go {
+  width: 100%;
+  font-size: 17px !important;
+  font-weight: 900 !important;
+  /* the shell's --oz-a/--oz-b only exist inside .oz-shell, so colour it from the highlighted character */
+  background: linear-gradient(100deg, #fff2c8, var(--g)) !important;
+  color: #14101c !important;
+  box-shadow: 0 6px 24px color-mix(in srgb, var(--g) 45%, transparent);
+}
+.ib-sel-hint {
+  margin: -4px 0 0;
+  text-align: center;
+  font: 600 11px var(--oz-font);
+  color: rgba(255, 240, 220, 0.6);
+}
+@media (max-width: 700px), (max-aspect-ratio: 1/1) {
+  .ib-sel::before {
+    background: linear-gradient(180deg, rgba(20, 10, 30, 0) 30%, rgba(20, 10, 30, 0.6) 48%);
+  }
+  .ib-sel-head {
+    top: max(14px, env(safe-area-inset-top));
+    left: max(16px, env(safe-area-inset-left));
+  }
+  .ib-sel-head h2 {
+    font-size: 24px;
+  }
+  .ib-sel-panel {
+    top: auto;
+    transform: none;
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    width: auto;
+    gap: 8px;
+  }
+  .ib-sel-info {
+    padding: 10px 14px;
+  }
+  .ib-sel-name b {
+    font-size: 24px;
+  }
+  .ib-sel-line {
+    font-size: 13px;
+    margin: 4px 0 8px;
+  }
+  .ib-sel-sig {
+    margin-top: 6px;
+    font-size: 12px;
+  }
+  .ib-grid {
+    gap: 8px;
+  }
+  .ib-card {
+    padding: 2px 4px 6px;
+  }
+  .ib-card img {
+    max-width: 70px;
+  }
+  .ib-card b {
+    font-size: 15px;
+  }
+  .ib-card small {
+    display: none;
+  }
+  .ib-sel-hint {
+    display: none;
+  }
+}
+.oz-btn.ib-change {
+  border-color: rgba(185, 163, 255, 0.5);
+}
+.ib-selecting .oz-touch {
+  display: none;
+}
+@media (pointer: coarse) {
+  .ib-go kbd {
+    display: none;
+  }
+}

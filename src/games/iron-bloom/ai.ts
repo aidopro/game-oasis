@@ -1,4 +1,4 @@
-import { type Fighter, type Intent, MOVES, noIntent } from './fighter';
+import { type Fighter, type Intent, noIntent } from './fighter';
 import { rand } from './fx';
 
 /**
@@ -187,8 +187,8 @@ export class Ai {
         else this.guardHold = 0.3 + rand() * 0.3;
         return it;
       }
-      if (dist < MOVES.jab.reach + 0.25) it.punch = true;
-      else if (dist < MOVES.kick.reach + 0.2) it.kick = true;
+      if (dist < me.moves.jab.reach + 0.25) it.punch = true;
+      else if (dist < me.moves.kick.reach + 0.2) it.kick = true;
     }
     return it;
   }

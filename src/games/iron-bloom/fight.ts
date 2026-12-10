@@ -1,21 +1,22 @@
 import * as THREE from 'three';
 import { Stage } from './stage';
-import { Fighter, noIntent, STAGE_X, MOVES, type State, type MoveDef } from './fighter';
-import { PLAYER_FRAME, OPPONENTS } from './mech';
+import { Fighter, noIntent, STAGE_X, type State, type MoveDef } from './fighter';
+import type { Frame } from './mech';
+import { ROSTER, ladderFor, savedChar, saveChar, type Char } from './roster';
 import { Ai } from './ai';
 import { Fx, rr, reseed, glowTexture } from './fx';
 import { PlayerInput } from './input';
 import type { Hud } from './hud';
 import type { Synth } from './audio';
 
-type Phase = 'attract' | 'intro' | 'fight' | 'roundEnd' | 'matchEnd' | 'over';
+type Phase = 'select' | 'attract' | 'intro' | 'fight' | 'roundEnd' | 'matchEnd' | 'over';
 export type Result = { score: number; defeated: number; reached: string; stage: number };
 
 const ROUND_TIME = 60;
 const SHOT_SPEED = 7.5;
 
 /** energy-ball projectile: one slot per fighter */
-type Proj = { g: THREE.Group; core: THREE.MeshBasicMaterial; halo: THREE.SpriteMaterial; owner: Fighter | null; x: number; y: number; dir: number; t: number; alive: boolean };
+type Proj = { g: THREE.Group; core: THREE.MeshBasicMaterial; halo: THREE.SpriteMaterial; owner: Fighter | null; x: number; y: number; dir: number; speed: number; t: number; alive: boolean };
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 const ROMAN = ['II', 'III', 'IV', 'V', 'VI'];
 
@@ -54,6 +55,10 @@ export class Fight {
   private overSent = false;
   private projs: Proj[] = [];
   private col = new THREE.Color();
+  /** the player's character and the ladder built from the rest of the roster */
+  pick: Char = ROSTER[savedChar()];
+  private ladder: Frame[] = ladderFor(this.pick);
+  private selT = 0;
   onGameOver: (r: Result) => void = () => {};
 
   constructor(canvas: HTMLCanvasElement, private sfx: Synth, private hud: Hud) {
@@ -72,10 +77,10 @@ export class Fight {
       g.add(sp);
       g.visible = false;
       this.stage.scene.add(g);
-      this.projs.push({ g, core, halo, owner: null, x: 0, y: 0, dir: 1, t: 0, alive: false });
+      this.projs.push({ g, core, halo, owner: null, x: 0, y: 0, dir: 1, speed: SHOT_SPEED, t: 0, alive: false });
     }
     // attract mode: show the first matchup idling on stage
-    this.player = new Fighter(PLAYER_FRAME);
+    this.player = new Fighter(this.pick.frame);
     this.stage.scene.add(this.player.mech.root);
     this.spawnOpponent();
     this.player.reset(-2.2, 1);
@@ -87,21 +92,54 @@ export class Fight {
       this.stage.scene.remove(this.opp.mech.root);
       this.opp.mech.dispose();
     }
-    const base = OPPONENTS[this.level % OPPONENTS.length];
-    const lap = Math.floor(this.level / OPPONENTS.length);
+    const n = this.ladder.length;
+    const base = this.ladder[this.level % n];
+    const lap = Math.floor(this.level / n);
     const frame = lap ? { ...base, name: `${base.name} Mk.${ROMAN[lap - 1] ?? lap + 1}` } : base;
-    this.opp = new Fighter(frame, 1 + lap * 0.25 + (this.level % OPPONENTS.length) * 0.03);
+    this.opp = new Fighter(frame, 1 + lap * 0.25 + (this.level % n) * 0.03);
     this.ai = new Ai(this.level);
     this.stage.scene.add(this.opp.mech.root);
-    this.hud.names(this.player.frame.name, '플레이어', frame.name, frame.tag);
+    this.hud.names(this.player.frame.name, `1P · ${this.player.frame.tag}`, frame.name, frame.tag);
+  }
+
+  private setPlayer(frame: Frame) {
+    this.stage.scene.remove(this.player.mech.root);
+    this.player.mech.dispose();
+    this.player = new Fighter(frame);
+    this.stage.scene.add(this.player.mech.root);
+  }
+
+  // ---------------- character select ----------------
+  /** select screen: the stage becomes a showroom for the highlighted character */
+  openSelect(i: number) {
+    this.phase = 'select';
+    this.hud.show(false);
+    this.fx.clear();
+    for (const q of this.projs) this.killProj(q);
+    this.opp.mech.root.visible = false;
+    this.timeScale = 1;
+    this.desat = 0;
+    this.focus = null;
+    this.previewChar(i);
+  }
+  /** swap the showroom model; it greets with a victory hop + grin, then settles into idle */
+  previewChar(i: number) {
+    this.setPlayer(ROSTER[i].frame);
+    this.player.reset(0, 1);
+    this.player.state = 'win';
+    this.selT = 0;
+  }
+  /** lock in the pick (remembered) and start the ladder */
+  choose(i: number) {
+    this.pick = ROSTER[i];
+    saveChar(this.pick);
+    this.reset();
   }
 
   reset() {
     reseed(Date.now() & 0xffff);
-    this.stage.scene.remove(this.player.mech.root);
-    this.player.mech.dispose();
-    this.player = new Fighter(PLAYER_FRAME);
-    this.stage.scene.add(this.player.mech.root);
+    this.ladder = ladderFor(this.pick);
+    this.setPlayer(this.pick.frame);
     this.level = 0;
     this.defeated = 0;
     this.score = 0;
@@ -138,7 +176,7 @@ export class Fight {
   // ---------------- frame ----------------
   frame(dt: number, playing: boolean) {
     let sdt = 0;
-    if (this.phase === 'attract') sdt = dt;
+    if (this.phase === 'attract' || this.phase === 'select') sdt = dt;
     else if (playing) {
       if (this.hitstop > 0) this.hitstop -= dt;
       else sdt = dt * this.timeScale;
@@ -148,17 +186,29 @@ export class Fight {
     if (sdt > 0) {
       this.player.animate(sdt, this.time);
       this.opp.animate(sdt, this.time);
+      if (this.phase === 'select') this.showroom(sdt);
     } else {
       this.player.mech.setFlash(this.player.flash);
       this.opp.mech.setFlash(this.opp.flash);
     }
     this.fx.update(sdt);
-    this.camera(dt, playing || this.phase === 'attract');
+    this.camera(dt, playing || this.phase === 'attract' || this.phase === 'select');
     this.shake = Math.max(0, this.shake - dt * 2.5);
     this.flash = Math.max(0, this.flash - dt * 3);
     this.stage.setFx(Math.min(1, this.shake), this.flash * 0.6, this.desat);
-    this.stage.render(this.phase === 'attract' ? dt : sdt);
-    if (this.phase !== 'attract') this.hudUpdate(dt);
+    this.stage.render(this.phase === 'attract' || this.phase === 'select' ? dt : sdt);
+    if (this.phase !== 'attract' && this.phase !== 'select') this.hudUpdate(dt);
+  }
+
+  private showroom(dt: number) {
+    const p = this.player;
+    this.selT += dt;
+    if (p.state === 'win' && this.selT > 1.5) {
+      p.state = 'idle';
+      p.t = 0;
+    }
+    // slow 3/4 turntable sway, mostly facing the camera so the screen face stays readable
+    p.mech.root.rotation.y = -Math.PI / 2 + 0.45 + Math.sin(this.time * 0.7) * 0.6;
   }
 
   private flow(dt: number, sdt: number) {
@@ -237,7 +287,7 @@ export class Fight {
   /** apply a connecting hit or a block, with score, meter and layered impact feedback */
   private land(a: Fighter, b: Fighter, d: MoveDef, isPlayer: boolean, contact: THREE.Vector3, knock: boolean, push: number, special: boolean, dir: number) {
     const power = d.power;
-    let dmg = d.dmg * a.frame.power * (isPlayer ? 1 : 1 + this.level * 0.05);
+    let dmg = d.dmg * a.frame.power * (b.frame.armor ?? 1) * (isPlayer ? 1 : 1 + this.level * 0.05);
     const guarded = b.blocking && b.facing === -dir;
     if (guarded) {
       dmg *= special ? 0.3 : 0.12;
@@ -256,7 +306,7 @@ export class Fight {
     a.confirmed = true;
     const wasStunned = b.state === 'hitstun';
     b.takeHit(dmg, d, dir, knock, push);
-    a.meter = Math.min(100, a.meter + d.meter);
+    a.meter = Math.min(100, a.meter + d.meter * (a.frame.kit?.meterGain ?? 1));
     b.meter = Math.min(100, b.meter + 5);
     if (isPlayer) {
       this.score += Math.round(dmg * 10);
@@ -292,6 +342,7 @@ export class Fight {
     q.alive = true;
     q.t = 0;
     q.dir = f.facing;
+    q.speed = f.frame.kit?.shotSpeed ?? SHOT_SPEED;
     q.x = f.x + f.facing * 0.75;
     q.y = Math.max(0.7, Math.min(1.2, this.v.y));
     this.col.set(f.frame.glow);
@@ -333,7 +384,7 @@ export class Fight {
     for (const q of this.projs) {
       if (!q.alive) continue;
       q.t += dt;
-      q.x += q.dir * SHOT_SPEED * dt;
+      q.x += q.dir * q.speed * dt;
       q.g.position.set(q.x, q.y + Math.sin(q.t * 9) * 0.05, 0.15);
       q.g.scale.setScalar(1 + Math.sin(q.t * 30) * 0.12);
       this.col.copy(q.core.color).multiplyScalar(0.6);
@@ -343,7 +394,7 @@ export class Fight {
       const t = owner === this.player ? this.opp : this.player;
       if (Math.abs(t.x - q.x) < 0.5 && !t.invuln) {
         this.v.set(q.x, q.y, 0.2);
-        this.land(owner, t, MOVES.shot, owner === this.player, this.v, false, MOVES.shot.push, false, q.dir);
+        this.land(owner, t, owner.moves.shot, owner === this.player, this.v, false, owner.moves.shot.push, false, q.dir);
         this.popProj(q);
       } else if (Math.abs(q.x) > STAGE_X + 2 || q.t > 3) this.killProj(q);
     }
@@ -364,7 +415,7 @@ export class Fight {
     const prev = this.prev[i];
     if (f.justStarted) {
       const m = f.justStarted;
-      const d = MOVES[m];
+      const d = f.moves[m];
       if (d.special || m === 'special') this.hud.callout(i, d.name + '!', hex(f.frame.glow));
       if (m === 'special') {
         this.sfx.charge();
@@ -405,7 +456,7 @@ export class Fight {
         const y = rr(0.3, 1.1);
         for (let k = 0; k < 2; k++) this.fx.sparks.emit(f.x + Math.cos(a) * 0.7, y, Math.sin(a) * 0.7, -Math.sin(a) * 7, rr(0, 1), Math.cos(a) * 7, rr(0.12, 0.25), rr(0.08, 0.15), c.r * 1.4, c.g * 1.4, c.b * 1.4);
       }
-      if ((f.move === 'shot' && t < MOVES.shot.fire!) || (f.move === 'special' && t < MOVES.special.startup)) {
+      if ((f.move === 'shot' && t < f.moves.shot.fire!) || (f.move === 'special' && t < f.moves.special.startup)) {
         // anticipation: embers sucked into the hands / chest core
         (f.move === 'shot' ? f.mech.fistL : f.mech.core).getWorldPosition(this.v);
         const R = f.move === 'shot' ? 0.9 : 1.8;
@@ -506,7 +557,14 @@ export class Fight {
     let tx: number;
     let ty: number;
     let tz: number;
-    if (this.phase === 'attract') {
+    let lookY = portrait ? 1.1 : 0.95;
+    if (this.phase === 'select') {
+      // showroom framing: landscape puts the model left of the card panel, portrait puts it in the top band
+      tx = portrait ? 0 : 1.25;
+      ty = portrait ? 1.25 : 1.3;
+      tz = portrait ? 5.1 : 5.2;
+      lookY = portrait ? -0.05 : 0.8;
+    } else if (this.phase === 'attract') {
       const t = performance.now() * 0.0002;
       tx = Math.sin(t) * 2.5;
       ty = 2.4;
@@ -528,9 +586,10 @@ export class Fight {
     this.cam.y += (ty - this.cam.y) * k;
     this.cam.z += (tz - this.cam.z) * k;
     this.camLook.x += (tx - this.camLook.x) * k;
+    this.camLook.y += (lookY - this.camLook.y) * k;
     const s = this.shake * this.shake * 0.25;
     cam.position.set(this.cam.x + rr(-s, s), this.cam.y + rr(-s, s), this.cam.z);
-    cam.lookAt(this.camLook.x, portrait ? 1.1 : 0.95, 0);
+    cam.lookAt(this.camLook.x, this.camLook.y, 0);
   }
 
   private hudUpdate(dt: number) {

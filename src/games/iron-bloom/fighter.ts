@@ -175,8 +175,19 @@ export class Fighter {
   /** set for one frame when a projectile should spawn */
   justFired = false;
 
+  /** this fighter's move table: MOVES with the frame's kit tweaks applied */
+  readonly moves: Record<MoveId, MoveDef>;
+
   constructor(readonly frame: Frame, hpScale = 1) {
     this.mech = new Mech(frame);
+    const kit = frame.kit ?? {};
+    const moves = {} as Record<MoveId, MoveDef>;
+    for (const id of Object.keys(MOVES) as MoveId[]) {
+      const m = { ...MOVES[id], ...kit.moves?.[id] };
+      if (kit.reach && !m.special && id !== 'special') m.reach *= kit.reach;
+      moves[id] = kit.moves?.[id]?.win ? def(m) : m; // re-derive startup/active from new windows
+    }
+    this.moves = moves;
     this.maxHp = this.hp = Math.round(frame.hp * hpScale);
   }
 
@@ -203,7 +214,7 @@ export class Fighter {
     return this.state !== 'idle' && this.state !== 'walk' && this.state !== 'guard';
   }
   get def() {
-    return this.move ? MOVES[this.move] : null;
+    return this.move ? this.moves[this.move] : null;
   }
   /** attacking and past the active window without connecting */
   get whiffed() {
@@ -307,7 +318,7 @@ export class Fighter {
             else this.start(this.chain === 1 ? 'cross' : 'upper');
           }
         }
-        if (this.state === 'attack' && this.move && this.t >= MOVES[this.move].total && this.justStarted === null) {
+        if (this.state === 'attack' && this.move && this.t >= this.moves[this.move].total && this.justStarted === null) {
           this.state = 'idle';
           this.move = null;
           this.t = 0;
