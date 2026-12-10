@@ -516,14 +516,14 @@ function frame() {
   if (cursorOn) {
     world.cursor.position.x = cursorX - (W - 1) / 2;
     world.cursor.position.y = cursorY - (H - 1) / 2;
-    (world.cursor.material as THREE.MeshBasicMaterial).opacity = 0.65 + Math.sin(time * 8) * 0.35;
+    (world.cursor.material as THREE.MeshBasicMaterial).opacity = 0.7;
   }
   // camera: gentle breathing + trauma shake
   trauma = Math.max(0, trauma - dt * 1.6);
   const sh = trauma * trauma;
   camTmp.copy(basePos);
-  camTmp.x += Math.sin(time * 0.31) * 0.25 + Math.sin(time * 47) * sh * 0.35;
-  camTmp.y += Math.sin(time * 0.23) * 0.18 + Math.sin(time * 53 + 1) * sh * 0.35;
+  camTmp.x += Math.sin(time * 47) * sh * 0.35;
+  camTmp.y += Math.sin(time * 53 + 1) * sh * 0.35;
   camera.position.copy(camTmp);
   camera.lookAt(look);
   camera.rotation.z += Math.sin(time * 41) * sh * 0.01;

@@ -231,21 +231,21 @@ export class GemView {
       (this.glow.material as THREE.SpriteMaterial).opacity = 0.75 * (1 - t * 0.5);
       this.glow.scale.setScalar(1.5 + t * 1.5);
     } else {
-      const h = this.hint > 0 ? 0.5 + 0.5 * Math.sin(time * 9) : 0;
+      const h = this.hint > 0 ? 0.5 : 0; // steady hint, no blinking
       const target = this.selected ? 0.85 : h * 0.9;
       const gm = this.glow.material as THREE.SpriteMaterial;
       gm.opacity += (target - gm.opacity) * Math.min(1, dt * 12);
-      if (this.selected) s *= 1.12 + Math.sin(time * 7) * 0.04;
+      if (this.selected) s *= 1.12;
       if (h) s *= 1 + h * 0.1;
     }
     this.root.scale.set(s * (1 + sq), s * (1 - sq), s);
-    const wob = this.selected ? 3 : 1;
-    this.body.rotation.set(Math.sin(time * 0.9 + this.phase) * 0.18 * wob, Math.sin(time * 0.7 + this.phase * 1.3) * 0.28 * wob, 0);
+    // gems hold still at rest: idle wobble made faceted gems glint constantly (user: eye strain)
+    if (this.selected) this.body.rotation.set(Math.sin(time * 0.9 + this.phase) * 0.3, Math.sin(time * 0.7 + this.phase * 1.3) * 0.5, 0);
+    else this.body.rotation.set(0.12, 0.2, 0);
     if (this.gem.kind === 4) {
-      this.body.rotation.z = time * 1.6;
-      this.core!.material.rotation = -time * 2;
-      this.core!.scale.setScalar(0.65 + Math.sin(time * 6) * 0.08);
-      this.core!.material.color.setHSL((time * 0.25) % 1, 1, 0.7);
+      this.body.rotation.z = time * 0.4;
+      this.core!.scale.setScalar(0.65);
+      this.core!.material.color.setHSL(0.13, 0.6, 0.6);
     }
   }
   dispose() {
@@ -421,7 +421,7 @@ export function buildScene(renderer: THREE.WebGLRenderer, scene: THREE.Scene): W
           vec3 g = vD * 420.0; vec3 cell = floor(g);
           float s = h(cell);
           float d2 = length(fract(g) - 0.5);
-          float tw = 0.6 + 0.4*sin(uT*2.0 + s*60.0);
+          float tw = 0.8;
           c += vec3(0.85,0.9,1.0) * step(0.996, s) * smoothstep(0.5, 0.1, d2) * tw * smoothstep(0.0, 0.3, y) * 2.2;
           // moon halo (moon direction)
           vec3 md = normalize(vec3(-0.35, 0.42, -0.84));
@@ -604,6 +604,7 @@ export function buildScene(renderer: THREE.WebGLRenderer, scene: THREE.Scene): W
   );
   glitter.rotation.x = -Math.PI / 2;
   glitter.position.set(-1.5, -8.1, -10);
+  glitter.visible = false; // moonlight glitter twinkled nonstop; user asked for no idle sparkle
   temple.add(glitter);
   // palms (silhouettes through the arch & at the sides)
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 0.9 });
@@ -676,7 +677,8 @@ export function buildScene(renderer: THREE.WebGLRenderer, scene: THREE.Scene): W
     fragmentShader: `uniform sampler2D uMap; varying float vA; void main(){ float a = texture2D(uMap, gl_PointCoord).a;
       gl_FragColor = vec4(vec3(1.0,0.85,0.4)*2.0*a*vA, a*vA); }`,
   });
-  scene.add(new THREE.Points(ffGeo, ffMat));
+  // fireflies removed: constant twinkle was tiring (ffMat kept for uT wiring)
+  void ffGeo;
 
   // ---- the board
   const board = new THREE.Group();
