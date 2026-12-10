@@ -297,7 +297,7 @@ export class Fx {
     }
     this.ring(x, z, 0.3, 2.5 + size * 2.5, 0.42 + size * 0.1, color, 3);
     this.ring(x, z, 0.2, 1.2 + size * 1.2, 0.25, 0xffffff, 2);
-    this.light(x, y + 1, z, color, 25 + size * 30);
+    this.light(x, y + 1, z, color, 6 + size * 10);
   }
 
   update(dt: number) {

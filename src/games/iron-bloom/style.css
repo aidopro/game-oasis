@@ -236,22 +236,42 @@
 }
 .ib-pad {
   position: absolute;
-  right: max(14px, env(safe-area-inset-right));
-  bottom: max(18px, env(safe-area-inset-bottom));
-  width: 230px;
-  height: 236px;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: repeat(3, 64px);
+  gap: 8px;
 }
 .ib-b {
-  position: absolute;
-  width: 74px !important;
-  height: 74px !important;
+  width: 64px !important;
+  height: 64px !important;
   font-size: 12px !important;
+  letter-spacing: -0.02em;
 }
-.ib-p { right: 84px; bottom: 84px; border-color: #ffd23f !important; }
-.ib-k { right: 0; bottom: 120px; border-color: #ff8a3d !important; }
-.ib-g { right: 160px; bottom: 6px; border-color: #3dffd0 !important; }
-.ib-d { right: 80px; bottom: 0; border-color: #9fd8ff !important; }
-.ib-s { right: 4px; bottom: 30px; border-color: #ff4fd0 !important; color: #ff9ae8 !important; }
+.ib-p { border-color: #ffd23f !important; }
+.ib-k { border-color: #ff8a3d !important; }
+.ib-g { border-color: #3dffd0 !important; }
+.ib-d { border-color: #9fd8ff !important; }
+.ib-s { border-color: #ff4fd0 !important; color: #ff9ae8 !important; }
+.ib-x { border-color: #b9a3ff !important; background: rgba(60, 30, 90, 0.4) !important; font-size: 11px !important; }
+.ib-b.on { background: rgba(255, 255, 255, 0.32) !important; }
+/* move-name callout under each HP bar */
+.ib-call {
+  position: absolute;
+  top: 74px;
+  font: 900 italic 22px/1 var(--oz-font, sans-serif);
+  color: #fff;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5), 0 0 18px var(--c, #3dffd0);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s, transform 0.25s;
+}
+.ib-call.l { left: max(16px, env(safe-area-inset-left)); transform: translateX(-12px); }
+.ib-call.r { right: max(16px, env(safe-area-inset-right)); transform: translateX(12px); }
+.ib-call.show { opacity: 1; transform: none; }
+/* move list chips injected into the shell's intro / pause cards */
+.oz-controls li.ib-sp { background: rgba(185, 163, 255, 0.16); }
+.oz-controls li.ib-sp b { color: #d8c8ff; }
 @media (max-width: 700px) {
   .ib-top {
     right: max(14px, env(safe-area-inset-right));
@@ -272,5 +292,10 @@
   }
   .ib-zone {
     top: 170px;
+    width: 40%;
+  }
+  .ib-call {
+    top: 128px;
+    font-size: 17px;
   }
 }

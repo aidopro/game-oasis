@@ -7,6 +7,7 @@ export class Hud {
   private bannerTimer = 0;
   private comboTimer = 0;
   private trail = [1, 1];
+  private callTimer = [0, 0];
 
   constructor() {
     this.root.className = 'ib-hud ib-off';
@@ -19,6 +20,7 @@ export class Hud {
     this.root.innerHTML = `
       <div class="ib-top">${side('l')}<div class="ib-mid"><div class="ib-timer" data-timer>60</div><div class="ib-info" data-info></div></div>${side('r')}</div>
       <div class="ib-combo" data-combo></div>
+      <div class="ib-call l" data-calll></div><div class="ib-call r" data-callr></div>
       <div class="ib-banner" data-banner></div>`;
     this.muteBtn.className = 'ib-mute';
     this.muteBtn.setAttribute('aria-label', '소리 켜기/끄기 (M)');
@@ -86,6 +88,15 @@ export class Hud {
     el.classList.add('show');
     clearTimeout(this.comboTimer);
     this.comboTimer = window.setTimeout(() => el.classList.remove('show'), 1100);
+  }
+  /** special-move name flash under that fighter's bar */
+  callout(i: 0 | 1, text: string, color: string) {
+    const el = this.q(i ? '[data-callr]' : '[data-calll]');
+    el.textContent = text;
+    el.style.setProperty('--c', color);
+    el.classList.add('show');
+    clearTimeout(this.callTimer[i]);
+    this.callTimer[i] = window.setTimeout(() => el.classList.remove('show'), 900);
   }
   banner(html: string, ms = 1400) {
     const b = this.q('[data-banner]');

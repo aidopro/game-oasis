@@ -59,7 +59,7 @@ export class Fx {
         blending: THREE.AdditiveBlending,
         vertexShader: `attribute float size; attribute vec3 color; uniform float uScale; varying vec3 vC;
           void main(){ vC = color; vec4 mv = modelViewMatrix*vec4(position,1.); gl_PointSize = size * uScale / -mv.z; gl_Position = projectionMatrix*mv; }`,
-        fragmentShader: `uniform sampler2D uMap; varying vec3 vC; void main(){ vec4 t = texture2D(uMap, gl_PointCoord); gl_FragColor = vec4(vC * t.a, t.a); }`,
+        fragmentShader: `uniform sampler2D uMap; varying vec3 vC; void main(){ vec4 t = texture2D(uMap, gl_PointCoord); gl_FragColor = vec4(vC * t.a * 0.55, t.a); }`,
       }),
     );
     glints.frustumCulled = false;
@@ -75,7 +75,7 @@ export class Fx {
       fragmentShader: `uniform vec3 uCol; uniform float uA; varying vec2 vUv;
         void main(){ float y = abs(vUv.y-0.5)*2.0; float core = exp(-y*y*40.0); float body = exp(-y*y*5.0);
           float ends = smoothstep(0.0,0.06,vUv.x)*smoothstep(1.0,0.94,vUv.x);
-          vec3 c = uCol*body*1.4 + vec3(1.0)*core*2.5; gl_FragColor = vec4(c*uA*ends, 1.0); }`,
+          vec3 c = uCol*body*0.9 + vec3(1.0)*core*0.9; gl_FragColor = vec4(c*uA*ends, 1.0); }`,
     });
     for (let i = 0; i < 6; i++) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 1.1), beamMat.clone());
@@ -94,7 +94,7 @@ export class Fx {
         void main(){ vec2 p = vUv-0.5; float r = length(p)*2.0; float a = atan(p.y,p.x);
           float band = exp(-pow(max(0.0001,abs(r-0.86))*14.0, 2.0));
           vec3 rainbow = 0.55 + 0.45*cos(6.2831*(a/6.2831 + vec3(0.0,0.33,0.67)));
-          gl_FragColor = vec4((rainbow*1.6 + 0.6)*band*uA, 1.0); }`,
+          gl_FragColor = vec4((rainbow*0.9 + 0.2)*band*uA, 1.0); }`,
     });
     for (let i = 0; i < 3; i++) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), ringMat.clone());
@@ -133,10 +133,10 @@ export class Fx {
       this.sV.set([Math.cos(a) * sp, Math.sin(a) * sp + 3, 2 + Math.random() * 5], i * 3);
       this.sR.set([Math.random() * 6, Math.random() * 6, Math.random() * 6], i * 3);
       this.sLife[i] = 0.55 + Math.random() * 0.45;
-      const hot = 1.2 + Math.random() * 1.8;
+      const hot = 0.85 + Math.random() * 0.35;
       this.shards.setColorAt(i, this.c2.setRGB(this.c.r * hot + 0.15, this.c.g * hot + 0.15, this.c.b * hot + 0.15));
     }
-    this.glints(x, y, hex, Math.ceil(n * 0.7), 3.5 * power, 0.5);
+    this.glints(x, y, hex, Math.ceil(n * 0.4), 3.5 * power, 0.45);
     if (this.shards.instanceColor) this.shards.instanceColor.needsUpdate = true;
   }
 
@@ -174,9 +174,9 @@ export class Fx {
     ((b.m.material as THREE.ShaderMaterial).uniforms.uCol.value as THREE.Color).setHex(hex);
     for (let k = 0; k < 8; k++) {
       const p = -3.5 + k;
-      this.glints(horizontal ? p : x, horizontal ? y : p, hex, 2, 2, 0.6);
+      this.glints(horizontal ? p : x, horizontal ? y : p, hex, 1, 2, 0.4);
     }
-    this.flash(x, y, hex, 16);
+    this.flash(x, y, hex, 6);
   }
 
   ring(x: number, y: number) {
@@ -185,8 +185,8 @@ export class Fx {
     r.m.visible = true;
     r.m.position.x = x;
     r.m.position.y = y;
-    this.flash(x, y, 0xffffff, 30);
-    this.wash.material.opacity = 0.35;
+    this.flash(x, y, 0xffffff, 10);
+    this.wash.material.opacity = 0.12;
   }
 
   flash(x: number, y: number, hex: number, k = 25) {
@@ -262,7 +262,7 @@ export class Fx {
         continue;
       }
       L.t = Math.min(1, L.t + dt / 0.35);
-      L.l.intensity = L.k * (1 - L.t) * (1 - L.t);
+      L.l.intensity = L.k * 0.35 * (1 - L.t) * (1 - L.t);
     }
     this.wash.material.opacity = Math.max(0, this.wash.material.opacity - dt * 1.2);
   }

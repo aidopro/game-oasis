@@ -96,6 +96,44 @@ export class Synth {
     this.burst(0.12 + power * 0.15, 'lowpass', 3200, 200, 0.3 + power * 0.25);
     this.tone(120 + power * 20, 0.18 + power * 0.1, 'sine', 0.35 + power * 0.2, 0, undefined, 45);
     this.clang(420 - power * 120, 0.3 + power * 0.3, 0.07 + power * 0.05);
+    // toy-robot "eep!" so hits read cute rather than brutal
+    this.tone(1400 + Math.random() * 300, 0.09, 'sine', 0.06, 0.02, undefined, 700);
+  }
+  /** rocket tackle: ignition pop + rumbling thrust */
+  tackle(): void {
+    if (!this.ctx) return;
+    this.burst(0.08, 'highpass', 4000, 2000, 0.18);
+    this.burst(0.4, 'lowpass', 900, 200, 0.32, 0.05);
+    this.tone(90, 0.35, 'sawtooth', 0.08, 0.05, undefined, 160);
+  }
+  /** rising uppercut: fast upward sweep + chime */
+  rise(): void {
+    if (!this.ctx) return;
+    this.tone(220, 0.25, 'square', 0.06, 0, undefined, 1500);
+    this.burst(0.25, 'bandpass', 600, 5000, 0.2, 0, undefined, 3);
+    this.clang(1320, 0.4, 0.04, 0.12);
+  }
+  /** tornado kick: three whirling whooshes */
+  spin(): void {
+    if (!this.ctx) return;
+    for (let i = 0; i < 3; i++) this.burst(0.13, 'bandpass', 700, 2600, 0.16, 0.18 + i * 0.12, undefined, 2.5);
+    this.tone(330, 0.5, 'triangle', 0.04, 0.12, undefined, 660);
+  }
+  /** energy ball: charge hum then a bubbly "pew" */
+  shotCharge(): void {
+    if (!this.ctx) return;
+    this.tone(260, 0.32, 'sine', 0.09, 0, undefined, 780);
+    this.tone(263, 0.32, 'triangle', 0.05, 0, undefined, 790);
+  }
+  shotFire(): void {
+    if (!this.ctx) return;
+    this.tone(1200, 0.22, 'square', 0.06, 0, undefined, 240);
+    this.burst(0.2, 'bandpass', 2000, 600, 0.16, 0, undefined, 4);
+  }
+  pop(): void {
+    if (!this.ctx) return;
+    this.tone(600, 0.14, 'sine', 0.12, 0, undefined, 1400);
+    this.burst(0.15, 'highpass', 3000, 1500, 0.12);
   }
   block(): void {
     if (!this.ctx) return;

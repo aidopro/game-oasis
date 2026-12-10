@@ -33,7 +33,7 @@ const sfx = new Sfx();
 
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.38, 1.0);
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.3, 1.1) // soft: user found the old glow tiring;
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 const finishPass = new ShaderPass({
@@ -233,7 +233,7 @@ function resolveStep(focus: Gem[]) {
     }
   }
   sfx.match(chain, r.biggest);
-  fx.flash(cx - (W - 1) / 2, cy - (H - 1) / 2, 0xffffff, 4 + chain * 3);
+  fx.flash(cx - (W - 1) / 2, cy - (H - 1) / 2, 0xffffff, 2 + chain);
   popup(`+${gained}`, cx, cy, chain >= 3 ? 'big' : '');
   if (chain >= 2) {
     const bonus = chain >= 4 ? 2 : 1;
@@ -528,8 +528,8 @@ function frame() {
   camera.lookAt(look);
   camera.rotation.z += Math.sin(time * 41) * sh * 0.01;
   flash = Math.max(0, flash - dt * 2.5);
-  finishPass.uniforms.uFlash.value = flash * 0.5;
-  finishPass.uniforms.uAb.value = sh * 2;
+  finishPass.uniforms.uFlash.value = flash * 0.12;
+  finishPass.uniforms.uAb.value = sh * 0.8;
   // HUD
   shownScore += (score - shownScore) * Math.min(1, dt * 10);
   if (Math.abs(score - shownScore) < 1) shownScore = score;

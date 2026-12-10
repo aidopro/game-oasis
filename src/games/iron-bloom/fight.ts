@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { Stage } from './stage';
-import { Fighter, noIntent, STAGE_X, MOVES, type State } from './fighter';
+import { Fighter, noIntent, STAGE_X, MOVES, type State, type MoveDef } from './fighter';
 import { PLAYER_FRAME, OPPONENTS } from './mech';
 import { Ai } from './ai';
-import { Fx, rr, reseed } from './fx';
+import { Fx, rr, reseed, glowTexture } from './fx';
 import { PlayerInput } from './input';
 import type { Hud } from './hud';
 import type { Synth } from './audio';
@@ -12,6 +12,11 @@ type Phase = 'attract' | 'intro' | 'fight' | 'roundEnd' | 'matchEnd' | 'over';
 export type Result = { score: number; defeated: number; reached: string; stage: number };
 
 const ROUND_TIME = 60;
+const SHOT_SPEED = 7.5;
+
+/** energy-ball projectile: one slot per fighter */
+type Proj = { g: THREE.Group; core: THREE.MeshBasicMaterial; halo: THREE.SpriteMaterial; owner: Fighter | null; x: number; y: number; dir: number; t: number; alive: boolean };
+const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 const ROMAN = ['II', 'III', 'IV', 'V', 'VI'];
 
 /** Survival-ladder match flow, hit resolution, scoring, camera and VFX/audio choreography. */
@@ -47,12 +52,28 @@ export class Fight {
   private v = new THREE.Vector3();
   private time = 0;
   private overSent = false;
+  private projs: Proj[] = [];
+  private col = new THREE.Color();
   onGameOver: (r: Result) => void = () => {};
 
   constructor(canvas: HTMLCanvasElement, private sfx: Synth, private hud: Hud) {
     this.stage = new Stage(canvas);
     this.stage.scene.add(this.fx.group);
     this.fx.setScale(420);
+    for (let i = 0; i < 2; i++) {
+      const g = new THREE.Group();
+      const core = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      g.add(new THREE.Mesh(new THREE.SphereGeometry(0.17, 20, 14), core));
+      const inner = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 4, 4) }));
+      g.add(inner);
+      const halo = new THREE.SpriteMaterial({ map: glowTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+      const sp = new THREE.Sprite(halo);
+      sp.scale.setScalar(1.3);
+      g.add(sp);
+      g.visible = false;
+      this.stage.scene.add(g);
+      this.projs.push({ g, core, halo, owner: null, x: 0, y: 0, dir: 1, t: 0, alive: false });
+    }
     // attract mode: show the first matchup idling on stage
     this.player = new Fighter(PLAYER_FRAME);
     this.stage.scene.add(this.player.mech.root);
@@ -111,6 +132,7 @@ export class Fight {
     this.desat = 0;
     this.focus = null;
     this.input.reset();
+    for (const q of this.projs) this.killProj(q);
   }
 
   // ---------------- frame ----------------
@@ -160,11 +182,12 @@ export class Fight {
     if (this.phase === 'fight') {
       this.timer -= sdt;
       this.input.read(this.pIntent);
-      const oi = this.ai.think(sdt, o, p);
+      const oi = this.ai.think(sdt, o, p, this.incoming(o));
       p.update(sdt, this.pIntent, o);
       o.update(sdt, oi, p);
       this.resolve(p, o, true);
       this.resolve(o, p, false);
+      this.updateProjs(sdt);
     } else {
       p.update(sdt, this.idle, o);
       o.update(sdt, this.idle, p);
@@ -205,18 +228,24 @@ export class Fight {
     if (dx < -0.1 || dx > d.reach + 0.45) return;
     if (b.invuln) return; // dodged: the move whiffs and can be punished
     a.moveHit = true;
-    const special = a.move === 'special';
-    const power = special ? 1.5 : d.knock ? 0.9 : a.move === 'kick' ? 0.75 : 0.45;
+    a.hitMask |= 1 << a.curWin;
+    const last = a.curWin === d.win.length - 1;
+    // multi-hit: earlier hits keep the defender close, only the last one knocks down
+    this.land(a, b, d, isPlayer, this.contactPoint(a, b), last ? d.knock : false, last ? d.push : d.push * 0.3, a.move === 'special', a.facing);
+  }
+
+  /** apply a connecting hit or a block, with score, meter and layered impact feedback */
+  private land(a: Fighter, b: Fighter, d: MoveDef, isPlayer: boolean, contact: THREE.Vector3, knock: boolean, push: number, special: boolean, dir: number) {
+    const power = d.power;
     let dmg = d.dmg * a.frame.power * (isPlayer ? 1 : 1 + this.level * 0.05);
-    const contact = this.contactPoint(a, b);
-    const guarded = b.blocking && b.facing === -a.facing;
+    const guarded = b.blocking && b.facing === -dir;
     if (guarded) {
       dmg *= special ? 0.3 : 0.12;
-      b.takeBlock(dmg, d, a.facing);
-      a.vx = -a.facing * 1.8;
+      b.takeBlock(dmg, d, dir);
+      if (d.win.length) a.vx = -dir * 1.8;
       a.meter = Math.min(100, a.meter + 3);
       b.meter = Math.min(100, b.meter + 4);
-      this.fx.spark(contact.x, contact.y, contact.z, 18, 6, 0x9fd8ff, -a.facing * 0.4, 0);
+      this.fx.spark(contact.x, contact.y, contact.z, 18, 6, 0x9fd8ff, -dir * 0.4, 0);
       this.fx.ring(contact.x, contact.z, 0.1, 0.7, 0.18, 0xbfe8ff, 2.5, contact.y, true);
       this.hitstop = 0.05;
       this.shake = Math.min(1, this.shake + 0.12);
@@ -224,8 +253,9 @@ export class Fight {
       if (!isPlayer) this.dmgTaken += dmg;
       return;
     }
+    a.confirmed = true;
     const wasStunned = b.state === 'hitstun';
-    b.takeHit(dmg, d, a.facing);
+    b.takeHit(dmg, d, dir, knock, push);
     a.meter = Math.min(100, a.meter + d.meter);
     b.meter = Math.min(100, b.meter + 5);
     if (isPlayer) {
@@ -235,13 +265,15 @@ export class Fight {
     } else this.dmgTaken += dmg;
     const col = a.frame.glow;
     // impact: hot core flash + directional sparks + vertical shock ring + pooled light
-    this.fx.spark(contact.x, contact.y, contact.z, Math.floor(16 + power * 26), 5 + power * 6, col, a.facing * 0.5, 0);
-    this.fx.spark(contact.x, contact.y, contact.z, 8, 3, 0xffffff, a.facing * 0.3, 0);
+    this.fx.spark(contact.x, contact.y, contact.z, Math.floor(16 + power * 26), 5 + power * 6, col, dir * 0.5, 0);
+    this.fx.spark(contact.x, contact.y, contact.z, 8, 3, 0xffffff, dir * 0.3, 0);
     this.fx.ring(contact.x, contact.z, 0.1, 0.6 + power * 0.8, 0.16 + power * 0.06, col, 2.2, contact.y, true);
-    this.fx.light(contact.x, contact.y, contact.z + 0.5, col, 12 + power * 25);
-    if (power > 0.7)
-      for (let i = 0; i < 8 * power; i++) this.fx.shards.emit(contact.x, contact.y, contact.z, a.facing * rr(2, 7), rr(1, 6), rr(-2, 2), rr(0.4, 0.8), 2, 1.4, 0.8);
-    this.hitstop = special ? 0.2 : d.knock ? 0.11 : a.move === 'kick' ? 0.085 : 0.06;
+    this.fx.light(contact.x, contact.y, contact.z + 0.6, col, 1.2 + power * 2.5);
+    if (power > 0.7) {
+      const c = this.col.set(col);
+      for (let i = 0; i < 6 * power; i++) this.fx.shards.emit(contact.x, contact.y, contact.z, dir * rr(2, 7), rr(1, 6), rr(-2, 2), rr(0.3, 0.6), c.r * 1.3, c.g * 1.3, c.b * 1.3);
+    }
+    this.hitstop = special ? 0.2 : knock ? 0.11 : 0.05 + power * 0.045;
     this.shake = Math.min(1.2, this.shake + 0.15 + power * 0.35);
     this.sfx.hit(Math.min(1, power));
     if (special) {
@@ -251,9 +283,75 @@ export class Fight {
     }
   }
 
+  // ---------------- energy ball ----------------
+  private fire(f: Fighter) {
+    const q = this.projs.find((r) => !r.alive);
+    if (!q) return;
+    f.mech.fistL.getWorldPosition(this.v);
+    q.owner = f;
+    q.alive = true;
+    q.t = 0;
+    q.dir = f.facing;
+    q.x = f.x + f.facing * 0.75;
+    q.y = Math.max(0.7, Math.min(1.2, this.v.y));
+    this.col.set(f.frame.glow);
+    q.core.color.copy(this.col).multiplyScalar(3);
+    q.halo.color.copy(this.col).multiplyScalar(1.6);
+    q.g.visible = true;
+    q.g.position.set(q.x, q.y, 0.15);
+    f.projAlive = true;
+    this.sfx.shotFire();
+    this.fx.ring(q.x, 0.15, 0.1, 0.9, 0.22, f.frame.glow, 2.6, q.y, true);
+    this.fx.spark(q.x, q.y, 0.15, 14, 4, f.frame.glow, f.facing * 0.8, 0);
+  }
+
+  private killProj(q: Proj) {
+    q.alive = false;
+    q.g.visible = false;
+    if (q.owner) q.owner.projAlive = false;
+  }
+
+  private popProj(q: Proj) {
+    this.fx.explode(q.x, q.y, 0.15, q.owner!.frame.glow, 0.35);
+    this.sfx.pop();
+    this.killProj(q);
+  }
+
+  /** distance from `me` to the nearest enemy ball flying toward it */
+  private incoming(me: Fighter) {
+    let best = Infinity;
+    for (const q of this.projs) if (q.alive && q.owner !== me && (me.x - q.x) * q.dir > 0) best = Math.min(best, Math.abs(me.x - q.x));
+    return best;
+  }
+
+  private updateProjs(dt: number) {
+    const [a, b] = this.projs;
+    if (a.alive && b.alive && a.owner !== b.owner && Math.abs(a.x - b.x) < 0.45) {
+      this.popProj(a);
+      this.popProj(b);
+    }
+    for (const q of this.projs) {
+      if (!q.alive) continue;
+      q.t += dt;
+      q.x += q.dir * SHOT_SPEED * dt;
+      q.g.position.set(q.x, q.y + Math.sin(q.t * 9) * 0.05, 0.15);
+      q.g.scale.setScalar(1 + Math.sin(q.t * 30) * 0.12);
+      this.col.copy(q.core.color).multiplyScalar(0.6);
+      for (let k = 0; k < 2; k++)
+        this.fx.embers.emit(q.x - q.dir * rr(0.1, 0.3), q.y + rr(-0.12, 0.12), 0.15 + rr(-0.1, 0.1), -q.dir * rr(1, 3), rr(-0.5, 0.8), 0, rr(0.2, 0.4), rr(0.08, 0.16), this.col.r, this.col.g, this.col.b);
+      const owner = q.owner!;
+      const t = owner === this.player ? this.opp : this.player;
+      if (Math.abs(t.x - q.x) < 0.5 && !t.invuln) {
+        this.v.set(q.x, q.y, 0.2);
+        this.land(owner, t, MOVES.shot, owner === this.player, this.v, false, MOVES.shot.push, false, q.dir);
+        this.popProj(q);
+      } else if (Math.abs(q.x) > STAGE_X + 2 || q.t > 3) this.killProj(q);
+    }
+  }
+
   private contactPoint(a: Fighter, b: Fighter): THREE.Vector3 {
     const m = a.mech;
-    const o = a.move === 'kick' ? m.footR : a.move === 'cross' ? m.fistR : a.move === 'special' ? m.core : m.fistL;
+    const o = m[a.def?.limb ?? 'fistL'];
     o.getWorldPosition(this.v);
     // height from the striking limb, x on the defender's surface
     this.v.x = b.x - a.facing * 0.35;
@@ -265,27 +363,68 @@ export class Fight {
   private events(f: Fighter, i: 0 | 1) {
     const prev = this.prev[i];
     if (f.justStarted) {
-      if (f.justStarted === 'special') {
+      const m = f.justStarted;
+      const d = MOVES[m];
+      if (d.special || m === 'special') this.hud.callout(i, d.name + '!', hex(f.frame.glow));
+      if (m === 'special') {
         this.sfx.charge();
         this.focus = f;
         this.desat = 0.35;
         this.timeScale = 0.55;
-        f.mech.core.getWorldPosition(this.v);
         this.fx.ring(f.x, 0, 0.2, 2.6, 0.45, f.frame.glow, 3);
-      } else this.sfx.whoosh(f.justStarted === 'kick' || f.justStarted === 'upper');
+      } else if (m === 'tackle') {
+        this.sfx.tackle();
+        this.fx.ring(f.x, 0, 0.1, 1.4, 0.3, f.frame.glow, 2.4);
+      } else if (m === 'rise') {
+        this.sfx.rise();
+        this.fx.ring(f.x, 0, 0.1, 1.1, 0.25, 0xffffff, 2.2);
+      } else if (m === 'tornado') this.sfx.spin();
+      else if (m === 'shot') this.sfx.shotCharge();
+      else this.sfx.whoosh(m === 'kick' || m === 'upper');
     }
-    if (f.state === 'attack' && f.move === 'special' && f.t < MOVES.special.startup) {
-      // anticipation: embers sucked into the chest core
-      f.mech.core.getWorldPosition(this.v);
-      const c = new THREE.Color(f.frame.glow);
-      for (let k = 0; k < 3; k++) {
+    const c = this.col.set(f.frame.glow);
+    if (f.state === 'attack' && f.move) {
+      const t = f.t;
+      if (f.move === 'tackle' && t > 0.14 && t < 0.42) {
+        // afterburner: sparks + smoke trailing behind the charge
+        f.mech.core.getWorldPosition(this.v);
+        for (let k = 0; k < 3; k++) this.fx.sparks.emit(this.v.x - f.facing * 0.4, this.v.y + rr(-0.15, 0.15), this.v.z - 0.2, -f.facing * rr(4, 9), rr(-0.5, 1), rr(-0.5, 0.5), rr(0.15, 0.3), rr(0.1, 0.2), c.r * 2, c.g * 2, c.b * 2);
+        this.fx.smoke.emit(f.x - f.facing * 0.3, 0.12, rr(-0.3, 0.3), -f.facing * rr(1, 3), rr(0.2, 0.8), 0, rr(0.4, 0.7), rr(0.3, 0.5), 0.4, 0.36, 0.36);
+      }
+      if (f.move === 'rise' && t > 0.04 && t < 0.34) {
+        // spiral of embers climbing with the fist
+        f.mech.fistL.getWorldPosition(this.v);
+        for (let k = 0; k < 3; k++) {
+          const a = rr(0, Math.PI * 2);
+          this.fx.embers.emit(this.v.x + Math.cos(a) * 0.3, this.v.y - rr(0, 0.5), this.v.z + Math.sin(a) * 0.3, -Math.sin(a) * 2, rr(2, 5), Math.cos(a) * 2, rr(0.3, 0.6), rr(0.08, 0.16), c.r * 2.2, c.g * 2.2, c.b * 2.2);
+        }
+      }
+      if (f.move === 'tornado' && t > 0.16 && t < 0.54) {
+        // wind: tangential sparks around the spinning body
         const a = rr(0, Math.PI * 2);
-        const r = rr(1.4, 2.2);
-        const px = this.v.x + Math.cos(a) * r;
-        const py = this.v.y + Math.sin(a) * r;
-        this.fx.embers.emit(px, py, this.v.z, (this.v.x - px) * 3.5, (this.v.y - py) * 3.5, 0, 0.3, 0.12, c.r * 2, c.g * 2, c.b * 2);
+        const y = rr(0.3, 1.1);
+        for (let k = 0; k < 2; k++) this.fx.sparks.emit(f.x + Math.cos(a) * 0.7, y, Math.sin(a) * 0.7, -Math.sin(a) * 7, rr(0, 1), Math.cos(a) * 7, rr(0.12, 0.25), rr(0.08, 0.15), c.r * 1.4, c.g * 1.4, c.b * 1.4);
+      }
+      if ((f.move === 'shot' && t < MOVES.shot.fire!) || (f.move === 'special' && t < MOVES.special.startup)) {
+        // anticipation: embers sucked into the hands / chest core
+        (f.move === 'shot' ? f.mech.fistL : f.mech.core).getWorldPosition(this.v);
+        const R = f.move === 'shot' ? 0.9 : 1.8;
+        for (let k = 0; k < 3; k++) {
+          const a = rr(0, Math.PI * 2);
+          const r = rr(R * 0.75, R * 1.2);
+          const px = this.v.x + Math.cos(a) * r;
+          const py = this.v.y + Math.sin(a) * r;
+          this.fx.embers.emit(px, py, this.v.z, (this.v.x - px) * 3.5, (this.v.y - py) * 3.5, 0, 0.3, 0.12, c.r * 2, c.g * 2, c.b * 2);
+        }
       }
     }
+    if (f.justFired) this.fire(f);
+    if (f.justActive && f.move === 'rise') {
+      // rising pillar: stacked horizontal rings + a spark column
+      for (let k = 0; k < 3; k++) this.fx.ring(f.x + f.facing * 0.4, 0.1, 0.1, 0.7 - k * 0.12, 0.3 + k * 0.08, f.frame.glow, 2.4, 0.3 + k * 0.6);
+      for (let k = 0; k < 20; k++) this.fx.sparks.emit(f.x + f.facing * 0.4 + rr(-0.2, 0.2), rr(0.2, 1), 0.1, rr(-1, 1), rr(6, 13), rr(-1, 1), rr(0.25, 0.5), rr(0.1, 0.2), c.r * 2, c.g * 2, c.b * 2);
+    }
+    if (f.justActive && f.move === 'tornado') this.fx.ring(f.x, 0.1, 0.3, 1.5, 0.22, f.frame.glow, 2.2, 0.75);
     if (f.justActive && f.move === 'special') {
       // release: a linear rail of shock rings + spark stream along the facing
       this.sfx.release();
@@ -293,7 +432,6 @@ export class Fight {
       this.shake = Math.min(1.2, this.shake + 0.6);
       f.mech.core.getWorldPosition(this.v);
       for (let k = 0; k < 4; k++) this.fx.ring(this.v.x + f.facing * (0.6 + k * 0.65), 0.2, 0.2, 0.5 + k * 0.35, 0.25 + k * 0.05, f.frame.glow, 1.6 - k * 0.25, this.v.y, true);
-      const c = new THREE.Color(f.frame.glow);
       for (let k = 0; k < 26; k++) this.fx.sparks.emit(this.v.x, this.v.y + rr(-0.2, 0.2), this.v.z, f.facing * rr(8, 18), rr(-1.5, 1.5), rr(-1, 1), rr(0.2, 0.45), rr(0.12, 0.24), c.r * 2, c.g * 2, c.b * 2);
     }
     if (f.state !== prev) {
@@ -376,8 +514,8 @@ export class Fight {
     } else {
       const dist = Math.abs(p.x - o.x);
       tx = (p.x + o.x) / 2;
-      tz = portrait ? 8.4 + dist * 0.85 : 5.6 + dist * 0.42;
-      ty = portrait ? 2.3 : 1.85;
+      tz = portrait ? 7.6 + dist * 0.85 : 4.9 + dist * 0.42;
+      ty = portrait ? 2.0 : 1.55;
       if (this.focus) {
         tx = this.focus.x + this.focus.facing * 0.7;
         tz *= 0.75;
@@ -392,7 +530,7 @@ export class Fight {
     this.camLook.x += (tx - this.camLook.x) * k;
     const s = this.shake * this.shake * 0.25;
     cam.position.set(this.cam.x + rr(-s, s), this.cam.y + rr(-s, s), this.cam.z);
-    cam.lookAt(this.camLook.x, portrait ? 1.3 : 1.15, 0);
+    cam.lookAt(this.camLook.x, portrait ? 1.1 : 0.95, 0);
   }
 
   private hudUpdate(dt: number) {

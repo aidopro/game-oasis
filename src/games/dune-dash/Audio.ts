@@ -1,7 +1,7 @@
 /** Procedural WebAudio for DUNE DASH: footfalls, wind, pickups, actions, and a darbuka + oud-ish desert groove. */
 const midi = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
 // D phrygian dominant
-const SCALE = [0, 1, 4, 5, 7, 8, 10];
+const SCALE = [0, 2, 4, 7, 9, 12, 14]; // D major pentatonic, matches the music
 
 export class DashAudio {
   ctx: AudioContext | null = null;
@@ -172,66 +172,80 @@ export class DashAudio {
     this.setMusic(false);
   }
 
-  // ---- groove: 104 bpm, 16th grid. darbuka (doum/tek), drone, phrygian-dominant plucks
+  // ---- groove: 92 bpm, 16th grid. Mellow desert lounge: soft kick, quiet shaker,
+  // warm sine/triangle chord pad, marimba-like pentatonic melody. (Old darbuka/saw groove was harsh.)
   private schedule() {
     const c = this.ctx;
     if (!c || c.state !== 'running' || !this.musicOn) {
       if (c) this.next = c.currentTime + 0.1;
       return;
     }
-    const s16 = 60 / 104 / 4;
-    const doum = [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0];
-    const tek = [0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 1, 0];
-    const mel = [0, -1, 1, -1, 2, -1, 4, 3, 2, -1, 1, -1, 0, -1, -1, -1, 4, -1, 5, 4, 3, -1, 2, -1, 1, 2, 1, -1, 0, -1, -1, -1];
+    const s16 = 60 / 92 / 4;
+    const kick = [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0];
+    // chords per bar (midi roots of Dmaj9, Bm9, Gmaj9, A6/9 voicings)
+    const chords = [[50, 57, 61, 64, 66], [47, 54, 57, 61, 62], [43, 50, 54, 57, 59], [45, 52, 54, 57, 59]];
+    // D major pentatonic melody, -1 = rest (32 steps = 2 bars)
+    const pent = [62, 64, 66, 69, 71, 74, 76, 78];
+    const mel = [4, -1, -1, 3, -1, -1, 2, -1, 3, -1, -1, -1, 1, -1, -1, -1, 2, -1, -1, 3, -1, 4, -1, -1, 5, -1, 4, -1, -1, -1, -1, -1];
     while (this.next < c.currentTime + 0.2) {
       const t = this.next;
       const i = this.step % 16;
-      if (doum[i]) {
-        this.osc('sine', 150, 55, t, 0.28, 0.4, this.music);
-        this.nz(t, 0.05, 0.1, 400, 200, 'lowpass', 1, this.music);
-      }
-      if (tek[i]) this.nz(t, 0.05, 0.16, 3500, 2500, 'bandpass', 3, this.music);
-      if (i % 2 === 1) this.nz(t, 0.025, 0.05, 7000, 6000, 'highpass', 1, this.music);
-      if (this.step % 64 === 0) this.drone(t, s16 * 64);
+      const bar = (this.step >> 4) % 4;
+      if (kick[i]) this.osc('sine', 110, 45, t, 0.32, 0.32, this.music);
+      if (i % 4 === 2) this.nz(t, 0.06, 0.025, 2200, 1800, 'lowpass', 0.7, this.music);
+      if (i === 0) this.pad(chords[bar], t, s16 * 16);
+      if (i === 0 || i === 6 || i === 10) this.bass(midi(chords[bar][0] - 12), t, s16 * (i === 0 ? 5 : 3));
       const m = mel[this.step % 32];
-      if (m >= 0 && (this.step >> 5) % 2 === 1) this.pluck(midi(62 + SCALE[m % 7] + 12), t);
+      if (m >= 0 && (this.step >> 5) % 4 !== 3) this.mallet(midi(pent[m]), t);
       this.next += s16;
       this.step++;
     }
   }
-  private drone(t: number, dur: number) {
+  private pad(notes: number[], t: number, dur: number) {
     const c = this.ctx!;
-    for (const [f, v] of [[midi(38), 0.08], [midi(45), 0.05]] as const) {
+    for (const n of notes) {
       const o = c.createOscillator();
-      o.type = 'sawtooth';
-      o.frequency.value = f;
+      o.type = 'triangle';
+      o.frequency.value = midi(n);
+      o.detune.value = (n % 3 - 1) * 4;
       const lp = c.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.value = 420;
+      lp.frequency.value = 900;
       const g = c.createGain();
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(v, t + 1);
-      g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.5);
+      g.gain.linearRampToValueAtTime(0.022, t + 0.6);
+      g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.4);
       o.connect(lp).connect(g).connect(this.music);
       o.start(t);
-      o.stop(t + dur + 0.6);
+      o.stop(t + dur + 0.5);
     }
   }
-  private pluck(f: number, t: number) {
+  private bass(f: number, t: number, dur: number) {
     const c = this.ctx!;
     const o = c.createOscillator();
-    o.type = 'sawtooth';
-    o.frequency.setValueAtTime(f * 1.01, t);
-    o.frequency.exponentialRampToValueAtTime(f, t + 0.04);
-    const lp = c.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(3200, t);
-    lp.frequency.exponentialRampToValueAtTime(500, t + 0.3);
+    o.type = 'sine';
+    o.frequency.value = f;
     const g = c.createGain();
-    g.gain.setValueAtTime(0.07, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
-    o.connect(lp).connect(g).connect(this.music);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.16, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(this.music);
     o.start(t);
-    o.stop(t + 0.5);
+    o.stop(t + dur + 0.05);
+  }
+  private mallet(f: number, t: number) {
+    const c = this.ctx!;
+    for (const [mul, v, d] of [[1, 0.07, 0.6], [4, 0.012, 0.12]] as const) {
+      const o = c.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = f * mul;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(v, t + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(g).connect(this.music);
+      o.start(t);
+      o.stop(t + d + 0.05);
+    }
   }
 }
